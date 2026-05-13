@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TechDrive Solutions — Telematics Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+          onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='Font Awesome failed. ';">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+          onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='Leaflet CSS failed. ';">
+    <style>
+        :root {
+            --primary: #003366;
+            --primary-light: #004d99;
+            --primary-dark: #001a33;
+            --bg: #ECEEF1;
+            --card: #FFFFFF;
+            --text: #111827;
+            --text-muted: #6B7280;
+            --success: #3CB371;
+            --warning: #F59E0B;
+            --danger: #EF4444;
+            --info: #0EA5E9;
+            --accent: #00D4AA;
+            --border: #E5E7EB;
+            --sidebar-w: 256px;
+            --sidebar-collapsed-w: 72px;
+            --topbar-h: 60px;
+        }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { font-size: 14px; }
+        body {
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg); color: var(--text); overflow: hidden; height: 100vh;
+        }
+        h1, h2, h3, h4, h5 { font-family: 'Space Grotesk', -apple-system, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #c1c5cc; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a0a5ad; }
+
+        /* ===== LOGIN SCREEN ===== */
+        .login-screen {
+            position: fixed; inset: 0; z-index: 9999;
+            display: flex; background: var(--primary-dark);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+        .login-screen.exiting {
+            opacity: 0; transform: scale(1.02); pointer-events: none;
+        }
+        .login-brand {
+            flex: 1; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            padding: 48px; position: relative; overflow: hidden;
+            background: linear-gradient(135deg, #001a33 0%, #002e5c 50%, #003d73 100%);
+        }
+        .login-brand::before {
+            content: ''; position: absolute; inset: 0;
+            background:
+                radial-gradient(circle at 20% 30%, rgba(0,212,170,0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(0,102,204,0.1) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(0,51,102,0.05) 0%, transparent 70%);
+        }
+        .login-brand-grid {
+            position: absolute; inset: 0; opacity: 0.04;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+        .login-brand-content { position: relative; z-index: 2; text-align: center; }
+        .login-brand-icon {
+            width: 80px; height: 80px; border-radius: 20px;
+            background: linear-gradient(135deg, #00D4AA, #0099cc);
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 28px; box-shadow: 0 8px 32px rgba(0,212,170,0.3);
+        }
+        .login-brand-icon i { font-size: 2rem; color: #fff; }
+        .login-brand h1 { color: #fff; font-size: 2rem; font-weight: 700; margin-bottom: 8px; }
+        .login-brand p { color: rgba(255,255,255,0.5); font-size: 0.9rem; max-width: 320px; line-height: 1.6; }
+        .login-stats {
+            display: flex; gap: 32px; margin-top: 40px;
+        }
+        .login-stat { text-align: center; }
+        .login-stat-val { font-family: 'Space Grotesk'; font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+        .login-stat-label { font-size: 0.72rem; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+
+        .login-form-side {
+            width: 480px; min-width: 400px; display: flex;
+            flex-direction: column; justify-content: center;
+            padding: 48px 56px; background: #fff;
+        }
+        .login-form-side h2 { font-size: 1.6rem; font-weight: 700; margin-bottom: 4px; }
+        .login-form-side .subtitle { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 32px; }
+        .form-group { margin-bottom: 20px; }
+        .form-label {
+            display: block; font-size: 0.8rem; font-weight: 500;
+            color: var(--text); margin-bottom: 6px;
+        }
+        .form-input-wrap { position: relative; }
+        .form-input-wrap i.input-icon {
+            position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+            color: var(--text-muted); font-size: 0.88rem; pointer-events: none;
+            transition: color 0.2s;
+        }
+        .form-input {
+            width: 100%; padding: 11px 14px 11px 42px;
+            border: 1.5px solid var(--border); border-radius: 10px;
+            font-size: 0.9rem; font-family: 'Roboto', sans-serif;
+            outline: none; transition: all 0.2s; background: #FAFBFC;
+        }
+        .form-input:focus {
+            border-color: var(--primary); background: #fff;
+            box-shadow: 0 0 0 3px rgba(0,51,102,0.08);
+        }
+        .form-input:focus + i.input-icon,
+        .form-input:focus ~ i.input-icon { color: var(--primary); }
+        .form-input.has-error {
+            border-color: var(--danger); background: #FEF2F2;
+        }
+        .form-input.has-error:focus {
+            box-shadow: 0 0 0 3px rgba(239,68,68,0.08);
+        }
+        .form-error {
+            font-size: 0.75rem; color: var(--danger);
+            margin-top: 5px; display: flex; align-items: center; gap: 4px;
+            animation: shakeIn 0.3s ease;
+        }
+        @keyframes shakeIn {
+            0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)}
+        }
+        .toggle-pw {
+            position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+            background: none; border: none; color: var(--text-muted);
+            cursor: pointer; font-size: 0.88rem; padding: 4px;
+            transition: color 0.2s;
+        }
+        .toggle-pw:hover { color: var(--text); }
+        .form-row {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 24px;
+        }
+        .form-checkbox {
+            display: flex; align-items: center; gap: 8px; cursor: pointer;
+            font-size: 0.82rem; color: var(--text-muted);
+        }
+        .form-checkbox input[type="checkbox"] {
+            width: 16px; height: 16px; accent-color: var(--primary);
+            cursor: pointer;
+        }
+        .form-link {
+            font-size: 0.82rem; color: var(--primary); text-decoration: none;
+            font-weight: 500; cursor: pointer; transition: color 0.2s;
+        }
+        .form-link:hover { color: var(--primary-light); text-decoration: underline; }
+        .btn-login {
+            width: 100%; padding: 12px; border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: #fff; font-size: 0.95rem; font-weight: 600;
+            border: none; cursor: pointer; transition: all 0.25s;
+            font-family: 'Roboto', sans-serif;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            position: relative; overflow: hidden;
+        }
+        .btn-login:hover { box-shadow: 0 4px 16px rgba(0,51,102,0.3); transform: translateY(-1px); }
+        .btn-login:active { transform: translateY(0); }
+        .btn-login:disabled {
+            opacity: 0.7; cursor: not-allowed; transform: none;
+            box-shadow: none;
+        }
+        .btn-login .spinner {
+            width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,0.3);
+            border-top-color: #fff; border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .login-demo-hint {
+            margin-top: 24px; padding: 12px 16px;
+            background: #F0F9FF; border: 1px solid #BAE6FD;
+            border-radius: 8px; font-size: 0.78rem; color: #0369A1;
+            line-height: 1.6;
+        }
+        .login-demo-hint strong { font-weight: 600; }
+        .login-demo-hint code {
+            background: #E0F2FE; padding: 1px 6px; border-radius: 4px;
+            font-family: 'Roboto Mono', monospace; font-size: 0.76rem;
+        }
+        .login-footer {
+            margin-top: 28px; text-align: center;
+            font-size: 0.72rem; color: #D1D5DB;
+        }
+        .login-footer a { color: var(--primary); text-decoration: none; }
+        .login-footer a:hover { text-decoration: underline; }
+
+        .login-global-error {
+            padding: 10px 14px; background: #FEF2F2; border: 1px solid #FECACA;
+            border-radius: 8px; color: var(--danger); font-size: 0.82rem;
+            margin-bottom: 20px; display: flex; align-items: center; gap: 8px;
+            animation: shakeIn 0.3s ease;
+        }
+
+        @keyframes floatOrb {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-20px) scale(1.05); }
+        }
+        .login-orb {
+            position: absolute; border-radius: 50%; filter: blur(40px);
+            animation: floatOrb 6s ease-in-out infinite;
+        }
+        .login-orb-1 { width: 200px; height: 200px; background: rgba(0,212,170,0.15); top: 10%; left: -5%; animation-delay: 0s; }
+        .login-orb-2 { width: 150px; height: 150px; background: rgba(0,102,204,0.12); bottom: 15%; right: -3%; animation-delay: 2s; }
+        .login-orb-3 { width: 100px; height: 100px; background: rgba(0,212,170,0.1); top: 60%; left: 30%; animation-delay: 4s; }
+
+        @media (max-width: 900px) {
+            .login-brand { display: none; }
+            .login-form-side { width: 100%; min-width: unset; max-width: 440px; margin: 0 auto; }
+            .login-screen { padding: 24px; align-items: center; }
+        }
+        @media (max-width: 480px) {
+            .login-form-side { padding: 32px 24px; }
+            .login-form-side h2 { font-size: 1.35rem; }
+        }
+
+        /* ===== DASHBOARD LAYOUT ===== */
+        .app-layout { display: flex; height: 100vh; overflow: hidden; }
+        .sidebar {
+            width: var(--sidebar-w); min-width: var(--sidebar-w);
+            background: linear-gradient(180deg, #001a33 0%, #002e5c 50%, #003d73 100%);
+            color: #fff; display: flex; flex-direction: column;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 40; position: relative; overflow: hidden;
+        }
+        .sidebar.collapsed { width: var(--sidebar-collapsed-w); min-width: var(--sidebar-collapsed-w); }
+        .sidebar.collapsed .nav-label, .sidebar.collapsed .logo-text, .sidebar.collapsed .sidebar-footer-text { display: none; }
+        .sidebar.collapsed .nav-item { justify-content: center; padding: 12px 0; }
+        .sidebar.collapsed .nav-item i { margin-right: 0; font-size: 1.15rem; }
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+        .topbar {
+            height: var(--topbar-h); min-height: var(--topbar-h);
+            background: var(--card); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; padding: 0 24px; gap: 16px;
+            z-index: 30; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .main-content {
+            flex: 1; overflow-y: auto; padding: 24px;
+            background-image: radial-gradient(circle at 1px 1px, rgba(0,51,102,0.03) 1px, transparent 0);
+            background-size: 24px 24px;
+        }
+        .nav-item {
+            display: flex; align-items: center; padding: 11px 20px;
+            margin: 2px 10px; border-radius: 8px; cursor: pointer;
+            transition: all 0.2s; color: rgba(255,255,255,0.65);
+            font-size: 0.92rem; font-weight: 400; position: relative;
+        }
+        .nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
+        .nav-item.active { background: rgba(0,212,170,0.15); color: var(--accent); font-weight: 500; }
+        .nav-item.active::before {
+            content: ''; position: absolute; left: -10px; top: 50%; transform: translateY(-50%);
+            width: 3px; height: 24px; background: var(--accent); border-radius: 0 3px 3px 0;
+        }
+        .nav-item i { width: 20px; text-align: center; margin-right: 14px; font-size: 1rem; }
+        .nav-badge {
+            margin-left: auto; background: var(--danger); color: #fff;
+            font-size: 0.7rem; font-weight: 700; padding: 2px 7px;
+            border-radius: 10px; min-width: 20px; text-align: center;
+        }
+        .card {
+            background: var(--card); border-radius: 12px; border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.02);
+            transition: box-shadow 0.25s, transform 0.25s;
+        }
+        .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.03); }
+        .card-lift:hover { transform: translateY(-2px); }
+        .kpi-card { padding: 20px; position: relative; overflow: hidden; }
+        .kpi-card::after { content:''; position:absolute; top:0; right:0; width:80px; height:80px; border-radius:50%; opacity:0.06; transform:translate(20px,-20px); }
+        .kpi-card.kpi-uptime::after { background: var(--success); }
+        .kpi-card.kpi-temp::after { background: var(--warning); }
+        .kpi-card.kpi-alerts::after { background: var(--danger); }
+        .kpi-card.kpi-devices::after { background: var(--info); }
+        .kpi-icon { width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; margin-bottom:14px; }
+        .kpi-value { font-family:'Space Grotesk',sans-serif; font-size:1.85rem; font-weight:700; line-height:1.1; }
+        .kpi-label { color:var(--text-muted); font-size:0.82rem; margin-top:4px; }
+        .kpi-trend { display:inline-flex; align-items:center; gap:3px; font-size:0.75rem; font-weight:500; margin-top:8px; padding:2px 8px; border-radius:6px; }
+        .kpi-trend.up { color:var(--success); background:rgba(60,179,113,0.1); }
+        .kpi-trend.down { color:var(--danger); background:rgba(239,68,68,0.1); }
+        .progress-track { width:100%; height:6px; background:#F3F4F6; border-radius:3px; overflow:hidden; }
+        .progress-fill { height:100%; border-radius:3px; transition:width 0.6s cubic-bezier(0.4,0,0.2,1); }
+        .badge { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:6px; font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.03em; }
+        .badge-active { background:rgba(60,179,113,0.12); color:#2d9b5e; }
+        .badge-warning { background:rgba(245,158,11,0.12); color:#c77d08; }
+        .badge-inactive { background:rgba(107,114,128,0.12); color:#6B7280; }
+        .badge-resolved { background:rgba(14,165,233,0.12); color:#0284c7; }
+        .badge-acknowledged { background:rgba(139,92,246,0.12); color:#7c3aed; }
+        .btn { display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; font-size:0.85rem; font-weight:500; border:none; cursor:pointer; transition:all 0.2s; font-family:'Roboto',sans-serif; }
+        .btn:active { transform:scale(0.97); }
+        .btn-primary { background:var(--primary); color:#fff; }
+        .btn-primary:hover { background:var(--primary-light); }
+        .btn-success { background:var(--success); color:#fff; }
+        .btn-success:hover { background:#34a065; }
+        .btn-outline { background:transparent; color:var(--text-muted); border:1px solid var(--border); }
+        .btn-outline:hover { border-color:var(--primary); color:var(--primary); }
+        .btn-logout { background:transparent; color:var(--danger); border:1px solid rgba(239,68,68,0.3); }
+        .btn-logout:hover { background:rgba(239,68,68,0.08); border-color:var(--danger); }
+        .btn-sm { padding:5px 12px; font-size:0.78rem; }
+        @keyframes fadeInUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(1.8)} }
+        @keyframes slideInRight { from{opacity:0;transform:translateX(100%)} to{opacity:1;transform:translateX(0)} }
+        @keyframes slideOutRight { from{opacity:1;transform:translateX(0)} to{opacity:0;transform:translateX(100%)} }
+        @keyframes markerPulse { 0%{box-shadow:0 0 0 0 rgba(60,179,113,0.5)} 70%{box-shadow:0 0 0 12px rgba(60,179,113,0)} 100%{box-shadow:0 0 0 0 rgba(60,179,113,0)} }
+        .animate-in { animation:fadeInUp 0.35s ease-out both; }
+        .animate-in-1{animation-delay:0.05s} .animate-in-2{animation-delay:0.1s} .animate-in-3{animation-delay:0.15s} .animate-in-4{animation-delay:0.2s}
+        .live-dot { width:8px; height:8px; background:var(--success); border-radius:50%; display:inline-block; position:relative; }
+        .live-dot::after { content:''; position:absolute; inset:0; border-radius:50%; background:var(--success); animation:pulse 2s infinite; }
+        .custom-marker { background:transparent!important; border:none!important; }
+        .marker-dot { width:14px; height:14px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,0.3); }
+        .marker-dot.active { background:var(--success); animation:markerPulse 2s infinite; }
+        .marker-dot.warning { background:var(--warning); }
+        .marker-dot.inactive { background:#9CA3AF; }
+        .toast-container { position:fixed; top:76px; right:24px; z-index:1000; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+        .toast { pointer-events:auto; padding:12px 18px; border-radius:10px; background:var(--card); border:1px solid var(--border); box-shadow:0 8px 30px rgba(0,0,0,0.12); display:flex; align-items:center; gap:10px; min-width:300px; max-width:420px; animation:slideInRight 0.3s ease-out; font-size:0.85rem; }
+        .toast.exiting { animation:slideOutRight 0.3s ease-in forwards; }
+        .toast-icon { font-size:1.1rem; flex-shrink:0; }
+        .toast-warning .toast-icon { color:var(--warning); }
+        .toast-success .toast-icon { color:var(--success); }
+        .toast-info .toast-icon { color:var(--info); }
+        .search-box { position:relative; flex:1; max-width:400px; }
+        .search-box input { width:100%; padding:8px 14px 8px 38px; border:1px solid var(--border); border-radius:8px; font-size:0.85rem; font-family:'Roboto',sans-serif; background:#F9FAFB; transition:all 0.2s; outline:none; }
+        .search-box input:focus { border-color:var(--primary); background:#fff; box-shadow:0 0 0 3px rgba(0,51,102,0.08); }
+        .search-box i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.85rem; }
+        .filter-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .filter-select { padding:7px 32px 7px 12px; border:1px solid var(--border); border-radius:8px; font-size:0.82rem; font-family:'Roboto',sans-serif; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%236B7280' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 5.5l6.5 6.5 6.5-6.5'/%3E%3C/svg%3E") no-repeat right 10px center; appearance:none; cursor:pointer; outline:none; transition:border-color 0.2s; }
+        .filter-select:focus { border-color:var(--primary); }
+        .data-table { width:100%; border-collapse:collapse; }
+        .data-table th { text-align:left; padding:10px 14px; font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:2px solid var(--border); white-space:nowrap; }
+        .data-table td { padding:12px 14px; font-size:0.85rem; border-bottom:1px solid #F3F4F6; vertical-align:middle; }
+        .data-table tr:hover td { background:#F9FAFB; }
+        .leaflet-container { border-radius:12px; }
+        .leaflet-popup-content-wrapper { border-radius:10px!important; box-shadow:0 4px 16px rgba(0,0,0,0.12)!important; }
+        .leaflet-popup-content { margin:12px 16px!important; font-family:'Roboto',sans-serif!important; font-size:0.82rem!important; }
+        .sidebar-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:35; }
+        .sidebar-overlay.show { display:block; }
+        .notif-dropdown { position:absolute; top:calc(100% + 8px); right:0; width:340px; background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:0 12px 40px rgba(0,0,0,0.12); z-index:50; overflow:hidden; }
+        .notif-item { padding:10px 16px; border-bottom:1px solid #F3F4F6; display:flex; gap:10px; align-items:flex-start; cursor:pointer; transition:background 0.15s; }
+        .notif-item:hover { background:#F9FAFB; }
+        .user-menu { position:relative; }
+        .user-menu-dropdown { position:absolute; top:calc(100% + 8px); right:0; width:200px; background:var(--card); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,0.12); z-index:50; overflow:hidden; }
+        .user-menu-item { padding:10px 16px; display:flex; align-items:center; gap:10px; cursor:pointer; font-size:0.85rem; color:var(--text); transition:background 0.15s; }
+        .user-menu-item:hover { background:#F9FAFB; }
+        .user-menu-item.danger { color:var(--danger); }
+        .user-menu-item.danger:hover { background:#FEF2F2; }
+        .user-menu-divider { height:1px; background:var(--border); margin:4px 0; }
+        @media (max-width:1024px) {
+            .sidebar { position:fixed; left:0; top:0; bottom:0; transform:translateX(-100%); }
+            .sidebar.mobile-open { transform:translateX(0); }
+            .sidebar.collapsed { transform:translateX(-100%); }
+        }
+        @media (max-width:640px) { .main-content{padding:16px} .topbar{padding:0 14px} .kpi-value{font-size:1.5rem} }
+        @media (prefers-reduced-motion:reduce) { *,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;} }
+        #cdn-err { display:none; position:fixed; bottom:16px; left:16px; right:16px; background:#7f1d1d; color:#fecaca; padding:14px 20px; border-radius:10px; font-size:0.85rem; z-index:99999; line-height:1.5; box-shadow:0 8px 30px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body>
+    <div id="cdn-err"></div>
+    <div id="root"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"
+            onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='React failed. ';"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"
+            onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='ReactDOM failed. ';"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.0/babel.min.js"
+            onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='Babel failed. ';"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
+            onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='Chart.js failed. ';"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+            onerror="document.getElementById('cdn-err').style.display='block';document.getElementById('cdn-err').textContent+='Leaflet failed. ');"></script>
+
+    <script type="text/babel">
+        var useState=React.useState, useEffect=React.useEffect, useRef=React.useRef;
+        var useCallback=React.useCallback, useMemo=React.useMemo;
+        var createContext=React.createContext, useContext=React.useContext;
+
+        /* ===== AUTH CONFIG ===== */
+        var VALID_USERS = [
+            { email:'admin@techdrive.com', password:'TechDrive2026', name:'Admin', role:'Administrator' },
+            { email:'manager@techdrive.com', password:'Manager2026', name:'Sarah Chen', role:'Fleet Manager' },
+            { email:'user@techdrive.com', password:'User2026', name:'James Wilson', role:'Operator' }
+        ];
+
+        function checkSession() {
+            try { return sessionStorage.getItem('td_auth') === 'true'; } catch(e) { return false; }
+        }
+        function getUser() {
+            try { var d = sessionStorage.getItem('td_user'); return d ? JSON.parse(d) : null; } catch(e) { return null; }
+        }
+        function setSession(user, remember) {
+            try {
+                sessionStorage.setItem('td_auth', 'true');
+                sessionStorage.setItem('td_user', JSON.stringify(user));
+                if (remember) {
+                    localStorage.setItem('td_remember', JSON.stringify({email:user.email}));
+                } else {
+                    localStorage.removeItem('td_remember');
+                }
+            } catch(e) {}
+        }
+        function clearSession() {
+            try { sessionStorage.removeItem('td_auth'); sessionStorage.removeItem('td_user'); } catch(e) {}
+        }
+        function getRememberedEmail() {
+            try { var d=localStorage.getItem('td_remember'); return d?JSON.parse(d).email:''; } catch(e) { return ''; }
+        }
+
+        /* ===== LOGIN SCREEN ===== */
+        function LoginScreen(props) {
+            var onLogin=props.onLogin;
+            var _e=useState(getRememberedEmail()), email=_e[0], setEmail=_e[1];
+            var _p=useState(''), password=_p[0], setPassword=_p[1];
+            var _r=useState(false), remember=_r[0], setRemember=_r[1];
+            var _show=useState(false), showPw=_show[0], setShowPw=_show[1];
+            var _loading=useState(false), loading=_loading[0], setLoading=_loading[1];
+            var _errs=useState({}), errs=_errs[0], setErrs=_errs[1];
+            var _global=useState(''), globalErr=_global[0], setGlobal=_global[1];
+            var emailRef=useRef(null);
+
+            useEffect(function(){ if(emailRef.current) emailRef.current.focus(); },[]);
+
+            function validate() {
+                var e={};
+                if(!email.trim()) e.email='Email is required';
+                else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.email='Enter a valid email address';
+                if(!password) e.password='Password is required';
+                else if(password.length<6) e.password='Password must be at least 6 characters';
+                setErrs(e);
+                return Object.keys(e).length===0;
+            }
+
+            function handleSubmit(ev) {
+                ev.preventDefault();
+                setGlobal('');
+                if(!validate()) return;
+                setLoading(true);
+                setTimeout(function(){
+                    var found = VALID_USERS.find(function(u){
+                        return u.email.toLowerCase()===email.trim().toLowerCase() && u.password===password;
+                    });
+                    if(found) {
+                        setSession(found, remember);
+                        onLogin(found);
+                    } else {
+                        setGlobal('Invalid email or password. Please check your credentials and try again.');
+                        setErrs({email:' ', password:' '});
+                        setLoading(false);
+                    }
+                }, 1200);
+            }
+
+            function inputClass(field) { return 'form-input' + (errs[field] ? ' has-error' : ''); }
+
+            return (
+                <div className="login-screen" id="login-screen">
+                    <div className="login-brand">
+                        <div className="login-orb login-orb-1"></div>
+                        <div className="login-orb login-orb-2"></div>
+                        <div className="login-orb login-orb-3"></div>
+                        <div className="login-brand-grid"></div>
+                        <div className="login-brand-content">
+                            <div className="login-brand-icon">
+                                <i className="fas fa-satellite-dish"></i>
+                            </div>
+                            <h1>TechDrive</h1>
+                            <p>Cloud-based real-time telematics platform for fleet monitoring, sensor analytics, and intelligent alert management.</p>
+                            <div className="login-stats">
+                                <div className="login-stat">
+                                    <div className="login-stat-val">8</div>
+                                    <div className="login-stat-label">Active Devices</div>
+                                </div>
+                                <div className="login-stat">
+                                    <div className="login-stat-val">98.5%</div>
+                                    <div className="login-stat-label">Uptime</div>
+                                </div>
+                                <div className="login-stat">
+                                    <div className="login-stat-val">24/7</div>
+                                    <div className="login-stat-label">Monitoring</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="login-form-side">
+                        <h2>Welcome back</h2>
+                        <p className="subtitle">Sign in to your TechDrive account</p>
+
+                        {globalErr && (
+                            <div className="login-global-error">
+                                <i className="fas fa-circle-xmark"></i>
+                                <span>{globalErr}</span>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmit} noValidate>
+                            <div className="form-group">
+                                <label className="form-label" htmlFor="login-email">Email Address</label>
+                                <div className="form-input-wrap">
+                                    <input ref={emailRef} id="login-email" type="email" className={inputClass('email')}
+                                        placeholder="you@techdrive.com" value={email}
+                                        onChange={function(e){setEmail(e.target.value);if(errs.email)setErrs(function(p){var n=Object.assign({},p);delete n.email;return n;});if(globalErr)setGlobal('');}}
+                                        autoComplete="email" />
+                                    <i className="fas fa-envelope input-icon"></i>
+                                </div>
+                                {errs.email && errs.email!==' ' && <div className="form-error"><i className="fas fa-exclamation-circle"></i>{errs.email}</div>}
+                            </div>
+
+                            <div className="form-group">
+                                <label className="form-label" htmlFor="login-pw">Password</label>
+                                <div className="form-input-wrap">
+                                    <input id="login-pw" type={showPw?'text':'password'} className={inputClass('password')}
+                                        placeholder="Enter your password" value={password}
+                                        onChange={function(e){setPassword(e.target.value);if(errs.password)setErrs(function(p){var n=Object.assign({},p);delete n.password;return n;});if(globalErr)setGlobal('');}}
+                                        autoComplete="current-password" />
+                                    <i className="fas fa-lock input-icon"></i>
+                                    <button type="button" className="toggle-pw" onClick={function(){setShowPw(!showPw);}} tabIndex={-1} aria-label="Toggle password visibility">
+                                        <i className={'fas '+(showPw?'fa-eye-slash':'fa-eye')}></i>
+                                    </button>
+                                </div>
+                                {errs.password && errs.password!==' ' && <div className="form-error"><i className="fas fa-exclamation-circle"></i>{errs.password}</div>}
+                            </div>
+
+                            <div className="form-row">
+                                <label className="form-checkbox">
+                                    <input type="checkbox" checked={remember} onChange={function(e){setRemember(e.target.checked);}} />
+                                    Remember me
+                                </label>
+                                <span className="form-link">Forgot password?</span>
+                            </div>
+
+                            <button type="submit" className="btn-login" disabled={loading}>
+                                {loading ? <React.Fragment><span className="spinner"></span> Authenticating...</React.Fragment> : <React.Fragment><i className="fas fa-arrow-right-to-bracket"></i> Sign In</React.Fragment>}
+                            </button>
+                        </form>
+
+                        <div className="login-demo-hint">
+                            <strong><i className="fas fa-info-circle"></i> Demo Credentials</strong><br />
+                            Admin: <code>admin@techdrive.com</code> / <code>TechDrive2026</code><br />
+                            Manager: <code>manager@techdrive.com</code> / <code>Manager2026</code><br />
+                            User: <code>user@techdrive.com</code> / <code>User2026</code>
+                        </div>
+
+                        <div className="login-footer">
+                            TechDrive Solutions &middot; Telematics Platform v2.4<br />
+                            <a href="#">Privacy Policy</a> &middot; <a href="#">Terms of Service</a>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        /* ===== DATA ===== */
+        var DEVICES_INIT=[
+            {id:'TD-001',name:'Fleet Unit Alpha',status:'active',temperature:75,speed:45,battery:87,location:{lat:40.7128,lng:-74.006},type:'vehicle',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-002',name:'Fleet Unit Beta',status:'active',temperature:68,speed:32,battery:92,location:{lat:34.0522,lng:-118.2437},type:'vehicle',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-003',name:'Warehouse Sensor A',status:'active',temperature:72,speed:0,battery:65,location:{lat:41.8781,lng:-87.6298},type:'sensor',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-004',name:'Fleet Unit Gamma',status:'warning',temperature:95,speed:58,battery:34,location:{lat:29.7604,lng:-95.3698},type:'vehicle',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-005',name:'Cold Storage Unit',status:'active',temperature:38,speed:0,battery:78,location:{lat:33.4484,lng:-112.074},type:'storage',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-006',name:'Fleet Unit Delta',status:'inactive',temperature:65,speed:0,battery:12,location:{lat:47.6062,lng:-122.3321},type:'vehicle',lastUpdated:'2026-05-12T08:15:00Z'},
+            {id:'TD-007',name:'Field Sensor B',status:'active',temperature:82,speed:0,battery:91,location:{lat:39.9526,lng:-75.1652},type:'sensor',lastUpdated:'2026-05-12T10:00:00Z'},
+            {id:'TD-008',name:'Fleet Unit Epsilon',status:'active',temperature:70,speed:55,battery:83,location:{lat:37.7749,lng:-122.4194},type:'vehicle',lastUpdated:'2026-05-12T10:00:00Z'}
+        ];
+        var ALERTS_INIT=[
+            {id:'ALT-001',type:'temperature_threshold_exceeded',device:'Fleet Unit Alpha',deviceId:'TD-001',status:'active',timestamp:'2026-05-12T10:00:00Z'},
+            {id:'ALT-002',type:'temperature_threshold_exceeded',device:'Fleet Unit Gamma',deviceId:'TD-004',status:'active',timestamp:'2026-05-12T09:45:00Z'},
+            {id:'ALT-003',type:'battery_low',device:'Fleet Unit Gamma',deviceId:'TD-004',status:'active',timestamp:'2026-05-12T09:30:00Z'},
+            {id:'ALT-004',type:'connection_lost',device:'Fleet Unit Delta',deviceId:'TD-006',status:'active',timestamp:'2026-05-12T08:15:00Z'},
+            {id:'ALT-005',type:'temperature_threshold_exceeded',device:'Field Sensor B',deviceId:'TD-007',status:'acknowledged',timestamp:'2026-05-12T07:00:00Z'},
+            {id:'ALT-006',type:'speed_limit_exceeded',device:'Fleet Unit Epsilon',deviceId:'TD-008',status:'resolved',timestamp:'2026-05-11T22:30:00Z'},
+            {id:'ALT-007',type:'geofence_violation',device:'Fleet Unit Beta',deviceId:'TD-002',status:'resolved',timestamp:'2026-05-11T18:00:00Z'},
+            {id:'ALT-008',type:'battery_low',device:'Fleet Unit Delta',deviceId:'TD-006',status:'active',timestamp:'2026-05-12T08:16:00Z'}
+        ];
+        var KPI_INIT={device_uptime:98.5,average_temperature:70.6,alerts_count:4,connected_devices:7,total_devices:8};
+        function genTempData(){var d=[];for(var i=23;i>=0;i--){var h=new Date();h.setHours(h.getHours()-i);d.push({time:String(h.getHours()).padStart(2,'0')+':00',temp:Math.round((68+Math.sin(i*0.3)*12+(Math.random()-0.5)*6)*10)/10});}return d;}
+        var TEMPChartData=genTempData();
+        var UPTIME_DATA=[{day:'Mon',uptime:99.1},{day:'Tue',uptime:98.8},{day:'Wed',uptime:97.5},{day:'Thu',uptime:99.3},{day:'Fri',uptime:98.2},{day:'Sat',uptime:99.6},{day:'Sun',uptime:98.9}];
+        var ALERT_DIST_DATA={labels:['Temperature','Speed','Battery','Geofence','Connection'],values:[3,1,2,1,1]};
+
+        /* ===== UTILS ===== */
+        var ALERT_TYPE_MAP={
+            temperature_threshold_exceeded:{label:'Temperature Exceeded',icon:'fa-temperature-high',color:'var(--danger)'},
+            speed_limit_exceeded:{label:'Speed Limit Exceeded',icon:'fa-gauge-high',color:'var(--warning)'},
+            battery_low:{label:'Battery Low',icon:'fa-battery-quarter',color:'var(--warning)'},
+            geofence_violation:{label:'Geofence Violation',icon:'fa-map-location-dot',color:'var(--info)'},
+            connection_lost:{label:'Connection Lost',icon:'fa-wifi',color:'#9CA3AF'}
+        };
+        function formatTime(iso){return new Date(iso).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});}
+        function formatDate(iso){return new Date(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+        function gpc(v,t){if(v>=t[1])return'var(--danger)';if(v>=t[0])return'var(--warning)';return'var(--success)';}
+        function getTempColor(v){return gpc(v,[80,92]);}
+        function getSpeedColor(v){return gpc(v,[40,60]);}
+        function getBatteryColor(v){return v>60?'var(--success)':v>30?'var(--warning)':'var(--danger)';}
+
+        var AppCtx=createContext();
+
+        function useRealTimeData(addToast){
+            var _d=useState(DEVICES_INIT),devices=_d[0],setDevices=_d[1];
+            var _a=useState(ALERTS_INIT),alerts=_a[0],setAlerts=_a[1];
+            var _k=useState(KPI_INIT),kpis=_k[0],setKpis=_k[1];
+            var alertsRef=useRef(alerts); alertsRef.current=alerts;
+            useEffect(function(){
+                var iv=setInterval(function(){
+                    setDevices(function(p){return p.map(function(d){
+                        if(d.status==='inactive')return Object.assign({},d,{lastUpdated:new Date().toISOString()});
+                        var nt=Math.max(30,Math.min(110,d.temperature+(Math.random()-0.48)*3));
+                        var ns=d.type==='vehicle'?Math.max(0,Math.min(80,d.speed+(Math.random()-0.5)*8)):0;
+                        var nb=Math.max(5,Math.min(100,d.battery-Math.random()*0.3));
+                        return Object.assign({},d,{temperature:Math.round(nt*10)/10,speed:Math.round(ns),battery:Math.round(nb*10)/10,lastUpdated:new Date().toISOString()});
+                    });});
+                    if(Math.random()<0.08&&addToast){
+                        var types=Object.keys(ALERT_TYPE_MAP),ad=DEVICES_INIT.filter(function(d){return d.status!=='inactive';});
+                        var rd=ad[Math.floor(Math.random()*ad.length)],rt=types[Math.floor(Math.random()*types.length)];
+                        var na={id:'ALT-'+String(Date.now()).slice(-6),type:rt,device:rd.name,deviceId:rd.id,status:'active',timestamp:new Date().toISOString()};
+                        setAlerts(function(p){return[na].concat(p).slice(0,30);});
+                        addToast(ALERT_TYPE_MAP[rt].label+' on '+rd.name,'warning');
+                    }
+                    setKpis(function(p){var ac=alertsRef.current.filter(function(a){return a.status==='active';}).length;return Object.assign({},p,{device_uptime:Math.round(Math.max(96,Math.min(99.9,p.device_uptime+(Math.random()-0.5)*0.15))*10)/10,average_temperature:Math.round((p.average_temperature+(Math.random()-0.5)*0.8)*10)/10,alerts_count:ac,connected_devices:DEVICES_INIT.filter(function(d){return d.status!=='inactive';}).length});});
+                },3000); return function(){clearInterval(iv);};
+            },[addToast]);
+            var ack=useCallback(function(id){setAlerts(function(p){return p.map(function(a){return a.id===id?Object.assign({},a,{status:'acknowledged'}):a;});});},[]);
+            var res=useCallback(function(id){setAlerts(function(p){return p.map(function(a){return a.id===id?Object.assign({},a,{status:'resolved'}):a;});});},[]);
+            return{devices:devices,alerts:alerts,kpis:kpis,acknowledgeAlert:ack,resolveAlert:res};
+        }
+        function useCountUp(target,dur){dur=dur||900;var _v=useState(0),val=_v[0],setVal=_v[1];useEffect(function(){var s=0,d=target-s;if(Math.abs(d)<0.01){setVal(target);return;}var st=d/(dur/16),raf;function a(){s+=st;if((d>0&&s>=target)||(d<0&&s<=target)){setVal(target);return;}setVal(s);raf=requestAnimationFrame(a);}raf=requestAnimationFrame(a);return function(){cancelAnimationFrame(raf);};},[target,dur]);return val;}
+
+        /* ===== TOAST ===== */
+        function ToastContainer(props){return(<div className="toast-container">{props.toasts.map(function(t){var ic=t.type==='warning'?'fa-triangle-exclamation':t.type==='success'?'fa-circle-check':'fa-circle-info';return(<div key={t.id} className={'toast toast-'+t.type+(t.exiting?' exiting':'')}><i className={'toast-icon fas '+ic}></i><span style={{flex:1}}>{t.message}</span><span style={{color:'var(--text-muted)',fontSize:'0.75rem',whiteSpace:'nowrap'}}>{formatTime(t.timestamp)}</span></div>);})}</div>);}
+
+        /* ===== SIDEBAR ===== */
+        function Sidebar(props){
+            var page=props.page,setPage=props.setPage,collapsed=props.collapsed,setCollapsed=props.setCollapsed;
+            var alerts=props.alerts,mobileOpen=props.mobileOpen,setMobileOpen=props.setMobileOpen,user=props.user;
+            var ac=alerts.filter(function(a){return a.status==='active';}).length;
+            var items=[{id:'dashboard',icon:'fa-gauge-high',label:'Dashboard'},{id:'devices',icon:'fa-microchip',label:'Devices'},{id:'alerts',icon:'fa-bell',label:'Alerts',badge:ac},{id:'reports',icon:'fa-chart-line',label:'Reports'}];
+            function nav(id){setPage(id);setMobileOpen(false);}
+            return(
+                <React.Fragment>
+                    <div className={'sidebar-overlay'+(mobileOpen?' show':'')} onClick={function(){setMobileOpen(false);}}></div>
+                    <aside className={'sidebar'+(collapsed?' collapsed':'')+(mobileOpen?' mobile-open':'')}>
+                        <div style={{padding:'18px 20px 14px',display:'flex',alignItems:'center',gap:'12px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}>
+                            <div style={{width:36,height:36,borderRadius:10,background:'linear-gradient(135deg,#00D4AA,#0099cc)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}><i className="fas fa-satellite-dish" style={{color:'#fff',fontSize:'0.95rem'}}></i></div>
+                            <div className="logo-text"><div style={{fontFamily:'Space Grotesk,sans-serif',fontWeight:700,fontSize:'1.05rem',color:'#fff',lineHeight:1.2}}>TechDrive</div><div style={{fontSize:'0.68rem',color:'rgba(255,255,255,0.45)',letterSpacing:'0.06em',textTransform:'uppercase'}}>Telematics</div></div>
+                        </div>
+                        <nav style={{flex:1,padding:'12px 0',overflowY:'auto'}}>
+                            {items.map(function(it){return(<div key={it.id} className={'nav-item'+(page===it.id?' active':'')} onClick={function(){nav(it.id);}}><i className={'fas '+it.icon}></i><span className="nav-label">{it.label}</span>{it.badge>0&&<span className="nav-badge">{it.badge}</span>}</div>);})}
+                        </nav>
+                        {user&&<div style={{padding:'12px 10px',borderTop:'1px solid rgba(255,255,255,0.08)'}}>
+                            <div style={{display:'flex',alignItems:'center',gap:'10px',padding:'8px 10px',marginBottom:'8px'}}>
+                                <div style={{width:30,height:30,borderRadius:'50%',background:'linear-gradient(135deg,#00D4AA,#0099cc)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontSize:'0.7rem',fontWeight:600,flexShrink:0}}>{user.name.split(' ').map(function(w){return w[0];}).join('')}</div>
+                                <div className="nav-label" style={{overflow:'hidden'}}><div style={{fontSize:'0.8rem',fontWeight:500,color:'#fff',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{user.name}</div><div style={{fontSize:'0.68rem',color:'rgba(255,255,255,0.4)'}}>{user.role}</div></div>
+                            </div>
+                            <div className="nav-item" onClick={function(){setCollapsed(function(c){return !c;});}}><i className={'fas '+(collapsed?'fa-angles-right':'fa-angles-left')}></i><span className="nav-label sidebar-footer-text">Collapse</span></div>
+                        </div>}
+                    </aside>
+                </React.Fragment>
+            );
+        }
+
+        /* ===== TOPBAR ===== */
+        function TopBar(props){
+            var search=props.search,setSearch=props.setSearch,setMobileOpen=props.setMobileOpen,alerts=props.alerts;
+            var user=props.user,onLogout=props.onLogout;
+            var _show=useState(false),showNotif=_show[0],setShowNotif=_show[1];
+            var _menu=useState(false),showMenu=_menu[0],setShowMenu=_menu[1];
+            var recentAlerts=alerts.slice(0,5);
+            var notifRef=useRef(null),menuRef=useRef(null);
+            useEffect(function(){var h=function(e){if(notifRef.current&&!notifRef.current.contains(e.target))setShowNotif(false);if(menuRef.current&&!menuRef.current.contains(e.target))setShowMenu(false);};document.addEventListener('mousedown',h);return function(){document.removeEventListener('mousedown',h);};},[]);
+            var aac=alerts.filter(function(a){return a.status==='active';}).length;
+            return(
+                <header className="topbar">
+                    <button onClick={function(){setMobileOpen(true);}} style={{display:'none',background:'none',border:'none',fontSize:'1.15rem',color:'var(--text)',cursor:'pointer'}} className="mobile-menu-btn" aria-label="Open menu"><i className="fas fa-bars"></i></button>
+                    <div className="search-box"><i className="fas fa-search"></i><input type="text" placeholder="Search devices, alerts..." value={search} onChange={function(e){setSearch(e.target.value);}} aria-label="Search" /></div>
+                    <div style={{flex:1}}></div>
+                    <div style={{display:'flex',alignItems:'center',gap:'8px'}}><span className="live-dot"></span><span style={{fontSize:'0.78rem',color:'var(--success)',fontWeight:600}}>LIVE</span></div>
+                    <div ref={notifRef} style={{position:'relative'}}>
+                        <button onClick={function(){setShowNotif(!showNotif);setShowMenu(false);}} style={{background:'none',border:'none',fontSize:'1.1rem',color:'var(--text-muted)',cursor:'pointer',position:'relative',padding:'6px'}} aria-label="Notifications"><i className="fas fa-bell"></i>{aac>0&&<span style={{position:'absolute',top:2,right:2,width:8,height:8,background:'var(--danger)',borderRadius:'50%',border:'2px solid #fff'}}></span>}</button>
+                        {showNotif&&(<div className="notif-dropdown"><div style={{padding:'12px 16px',fontWeight:600,fontSize:'0.88rem',borderBottom:'1px solid var(--border)',display:'flex',justifyContent:'space-between',alignItems:'center'}}><span>Notifications</span><span style={{fontSize:'0.72rem',color:'var(--text-muted)',fontWeight:400}}>{aac} active</span></div><div style={{maxHeight:'280px',overflowY:'auto'}}>{recentAlerts.length===0?<div style={{padding:'24px',textAlign:'center',color:'var(--text-muted)',fontSize:'0.85rem'}}>No recent notifications</div>:recentAlerts.map(function(a){var info=ALERT_TYPE_MAP[a.type]||{label:a.type,icon:'fa-circle',color:'var(--text-muted)'};return(<div key={a.id} className="notif-item"><i className={'fas '+info.icon} style={{color:info.color,marginTop:'2px',fontSize:'0.85rem'}}></i><div><div style={{fontSize:'0.82rem',fontWeight:500}}>{info.label}</div><div style={{fontSize:'0.72rem',color:'var(--text-muted)',marginTop:'2px'}}>{a.device} &middot; {formatTime(a.timestamp)}</div></div>{a.status==='active'&&<span style={{width:6,height:6,background:'var(--danger)',borderRadius:'50%',flexShrink:0,marginTop:'6px'}}></span>}</div>);})}</div></div>)}
+                    </div>
+                    <div ref={menuRef} className="user-menu" style={{marginLeft:'8px',paddingLeft:'16px',borderLeft:'1px solid var(--border)',display:'flex',alignItems:'center',gap:'10px',cursor:'pointer'}} onClick={function(){setShowMenu(!showMenu);setShowNotif(false);}}>
+                        <div style={{width:34,height:34,borderRadius:'50%',background:'linear-gradient(135deg,#003366,#0066cc)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontSize:'0.75rem',fontWeight:600}}>{user.name.split(' ').map(function(w){return w[0];}).join('')}</div>
+                        <div style={{display:'none'}} className="profile-info"><div style={{fontSize:'0.82rem',fontWeight:500,lineHeight:1.2}}>{user.name}</div><div style={{fontSize:'0.7rem',color:'var(--text-muted)'}}>{user.role}</div></div>
+                        <i className="fas fa-chevron-down" style={{fontSize:'0.6rem',color:'var(--text-muted)'}}></i>
+                        {showMenu&&(<div className="user-menu-dropdown">
+                            <div style={{padding:'12px 16px',borderBottom:'1px solid var(--border)'}}>
+                                <div style={{fontWeight:600,fontSize:'0.88rem'}}>{user.name}</div>
+                                <div style={{fontSize:'0.75rem',color:'var(--text-muted)'}}>{user.email}</div>
+                            </div>
+                            <div className="user-menu-item"><i className="fas fa-user" style={{width:16,textAlign:'center',color:'var(--text-muted)'}}></i> Profile</div>
+                            <div className="user-menu-item"><i className="fas fa-gear" style={{width:16,textAlign:'center',color:'var(--text-muted)'}}></i> Settings</div>
+                            <div className="user-menu-divider"></div>
+                            <div className="user-menu-item danger" onClick={function(e){e.stopPropagation();onLogout();}}><i className="fas fa-right-from-bracket" style={{width:16,textAlign:'center'}}></i> Sign Out</div>
+                        </div>)}
+                    </div>
+                </header>
+            );
+        }
+
+        /* ===== KPI CARD ===== */
+        function KPICard(props){
+            var label=props.label,value=props.value,suffix=props.suffix,icon=props.icon,iconBg=props.iconBg,trend=props.trend,trendDir=props.trendDir,className=props.className;
+            var dv=useCountUp(typeof value==='number'?value:0,800);
+            var ic=iconBg==='rgba(60,179,113,0.12)'?'var(--success)':iconBg==='rgba(245,158,11,0.12)'?'var(--warning)':iconBg==='rgba(239,68,68,0.12)'?'var(--danger)':'var(--info)';
+            return(<div className={'card kpi-card card-lift '+(className||'')+' animate-in'}><div className="kpi-icon" style={{background:iconBg}}><i className={'fas '+icon} style={{color:ic}}></i></div><div className="kpi-value">{typeof value==='number'?dv.toFixed(1):value}<span style={{fontSize:'0.95rem',fontWeight:400,color:'var(--text-muted)',marginLeft:'2px'}}>{suffix||''}</span></div><div className="kpi-label">{label}</div>{trend&&<div className={'kpi-trend '+(trendDir||'up')}><i className={'fas fa-arrow-'+(trendDir==='down'?'down':'up')} style={{fontSize:'0.65rem'}}></i> {trend}</div>}</div>);
+        }
+
+        /* ===== MAP ===== */
+        function MapView(props){var devices=props.devices,mapRef=useRef(null),miRef=useRef(null),mkRef=useRef([]);useEffect(function(){if(!mapRef.current||miRef.current)return;var m=L.map(mapRef.current,{zoomControl:false}).setView([38.5,-96],4);L.control.zoom({position:'bottomright'}).addTo(m);L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'&copy; OSM &copy; CARTO',maxZoom:18}).addTo(m);miRef.current=m;return function(){m.remove();miRef.current=null;};},[]);useEffect(function(){var m=miRef.current;if(!m)return;mkRef.current.forEach(function(mk){m.removeLayer(mk);});mkRef.current=[];devices.forEach(function(d){var ic=L.divIcon({className:'custom-marker',html:'<div class="marker-dot '+d.status+'"></div>',iconSize:[14,14],iconAnchor:[7,7]});var mk=L.marker([d.location.lat,d.location.lng],{icon:ic}).addTo(m);mk.bindPopup('<div style="min-width:160px"><div style="font-weight:600;font-size:0.88rem;margin-bottom:6px">'+d.name+'</div><div style="display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:0.78rem"><span style="color:#6B7280">Status</span><span style="font-weight:500;text-transform:capitalize">'+d.status+'</span><span style="color:#6B7280">Temp</span><span style="font-weight:500">'+d.temperature+'°F</span><span style="color:#6B7280">Speed</span><span style="font-weight:500">'+d.speed+' mph</span><span style="color:#6B7280">Battery</span><span style="font-weight:500">'+d.battery+'%</span></div></div>');mkRef.current.push(mk);});},[devices]);useEffect(function(){var t=setTimeout(function(){if(miRef.current)miRef.current.invalidateSize();},150);return function(){clearTimeout(t);};},[]);return <div ref={mapRef} style={{width:'100%',height:'100%',minHeight:'300px',borderRadius:'12px'}}></div>;}
+
+        /* ===== CHARTS ===== */
+        function TempChart(){var c=useRef(null),ch=useRef(null);useEffect(function(){if(ch.current)ch.current.destroy();var ctx=c.current.getContext('2d'),g=ctx.createLinearGradient(0,0,0,280);g.addColorStop(0,'rgba(0,212,170,0.25)');g.addColorStop(1,'rgba(0,212,170,0.01)');ch.current=new Chart(ctx,{type:'line',data:{labels:TEMPChartData.map(function(d){return d.time;}),datasets:[{label:'Temp (°F)',data:TEMPChartData.map(function(d){return d.temp;}),borderColor:'#00D4AA',backgroundColor:g,borderWidth:2.5,fill:true,tension:0.4,pointRadius:0,pointHoverRadius:5,pointHoverBackgroundColor:'#00D4AA',pointHoverBorderColor:'#fff',pointHoverBorderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#111827',padding:10,cornerRadius:8,displayColors:false}},scales:{x:{grid:{display:false},ticks:{font:{size:10},color:'#9CA3AF',maxTicksLimit:8}},y:{grid:{color:'#F3F4F6'},ticks:{font:{size:10},color:'#9CA3AF',callback:function(v){return v+'°';}},min:50,max:95}},interaction:{intersect:false,mode:'index'}}});return function(){if(ch.current)ch.current.destroy();};},[]);return <canvas ref={c}></canvas>;}
+        function UptimeChart(){var c=useRef(null),ch=useRef(null);useEffect(function(){if(ch.current)ch.current.destroy();ch.current=new Chart(c.current.getContext('2d'),{type:'bar',data:{labels:UPTIME_DATA.map(function(d){return d.day;}),datasets:[{label:'Uptime %',data:UPTIME_DATA.map(function(d){return d.uptime;}),backgroundColor:UPTIME_DATA.map(function(d){return d.uptime>99?'rgba(60,179,113,0.7)':d.uptime>98?'rgba(0,212,170,0.7)':'rgba(245,158,11,0.7)';}),borderRadius:6,borderSkipped:false,barPercentage:0.55}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#111827',padding:10,cornerRadius:8,displayColors:false,callbacks:{label:function(c){return c.parsed.y.toFixed(1)+'%';}}}},scales:{x:{grid:{display:false},ticks:{font:{size:10},color:'#9CA3AF'}},y:{grid:{color:'#F3F4F6'},ticks:{font:{size:10},color:'#9CA3AF',callback:function(v){return v+'%';}},min:96,max:100}}}});return function(){if(ch.current)ch.current.destroy();};},[]);return <canvas ref={c}></canvas>;}
+        function AlertDistChart(){var c=useRef(null),ch=useRef(null);useEffect(function(){if(ch.current)ch.current.destroy();ch.current=new Chart(c.current.getContext('2d'),{type:'doughnut',data:{labels:ALERT_DIST_DATA.labels,datasets:[{data:ALERT_DIST_DATA.values,backgroundColor:['#EF4444','#F59E0B','#F59E0B','#0EA5E9','#9CA3AF'],borderWidth:0,spacing:2,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{font:{size:11},color:'#6B7280',padding:12,usePointStyle:true,pointStyleWidth:10}},tooltip:{backgroundColor:'#111827',padding:10,cornerRadius:8}}}});return function(){if(ch.current)ch.current.destroy();};},[]);return <canvas ref={c}></canvas>;}
+        function DeviceActivityChart(){var c=useRef(null),ch=useRef(null);useEffect(function(){if(ch.current)ch.current.destroy();var l=[],a=[],b=[];for(var i=6;i>=0;i--){var d=new Date();d.setDate(d.getDate()-i);l.push(d.toLocaleDateString('en-US',{weekday:'short'}));var v=Math.floor(5+Math.random()*3);a.push(v);b.push(Math.max(0,8-v+Math.floor(Math.random())));}ch.current=new Chart(c.current.getContext('2d'),{type:'bar',data:{labels:l,datasets:[{label:'Active',data:a,backgroundColor:'rgba(0,212,170,0.75)',borderRadius:4,barPercentage:0.6},{label:'Inactive',data:b,backgroundColor:'rgba(156,163,175,0.5)',borderRadius:4,barPercentage:0.6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:11},color:'#6B7280',usePointStyle:true,pointStyleWidth:10,padding:16}},tooltip:{backgroundColor:'#111827',padding:10,cornerRadius:8}},scales:{x:{stacked:true,grid:{display:false},ticks:{font:{size:10},color:'#9CA3AF'}},y:{stacked:true,grid:{color:'#F3F4F6'},ticks:{font:{size:10},color:'#9CA3AF',stepSize:2}}}}});return function(){if(ch.current)ch.current.destroy();};},[]);return <canvas ref={c}></canvas>;}
+
+        /* ===== PROGRESS BAR ===== */
+        function ProgressBar(props){var pct=Math.min(100,Math.max(0,(props.value/props.max)*100));return(<div className="progress-track"><div className="progress-fill" style={{width:pct+'%',background:props.color}}></div></div>);}
+
+        /* ===== DEVICE CARD ===== */
+        function DeviceCard(props){var device=props.device;var ctx=useContext(AppCtx);var da=ctx.alerts.filter(function(a){return a.deviceId===device.id&&a.status==='active';});var tc=getTempColor(device.temperature),sc=getSpeedColor(device.speed),bc=getBatteryColor(device.battery);return(<div className="card card-lift animate-in" style={{padding:'18px'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'14px'}}><div><h4 style={{fontSize:'0.95rem',fontWeight:600,lineHeight:1.2}}>{device.name}</h4><span style={{fontSize:'0.72rem',color:'var(--text-muted)',fontFamily:'monospace'}}>{device.id}</span></div><span className={'badge badge-'+device.status}><span style={{width:5,height:5,borderRadius:'50%',background:'currentColor'}}></span>{device.status}</span></div><div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'12px',marginBottom:'14px'}}><div><div style={{display:'flex',alignItems:'center',gap:'5px',marginBottom:'5px'}}><i className="fas fa-temperature-half" style={{fontSize:'0.7rem',color:tc}}></i><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>Temp</span></div><div style={{fontSize:'1.05rem',fontWeight:700,fontFamily:'Space Grotesk'}}>{device.temperature}°F</div><ProgressBar value={device.temperature} max={120} color={tc} /></div><div><div style={{display:'flex',alignItems:'center',gap:'5px',marginBottom:'5px'}}><i className="fas fa-gauge" style={{fontSize:'0.7rem',color:sc}}></i><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>Speed</span></div><div style={{fontSize:'1.05rem',fontWeight:700,fontFamily:'Space Grotesk'}}>{device.speed} <span style={{fontSize:'0.7rem',fontWeight:400,color:'var(--text-muted)'}}>mph</span></div><ProgressBar value={device.speed} max={80} color={sc} /></div><div><div style={{display:'flex',alignItems:'center',gap:'5px',marginBottom:'5px'}}><i className="fas fa-battery-three-quarters" style={{fontSize:'0.7rem',color:bc}}></i><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>Battery</span></div><div style={{fontSize:'1.05rem',fontWeight:700,fontFamily:'Space Grotesk'}}>{device.battery}%</div><ProgressBar value={device.battery} max={100} color={bc} /></div></div><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',paddingTop:'12px',borderTop:'1px solid #F3F4F6'}}><div style={{display:'flex',alignItems:'center',gap:'5px',fontSize:'0.75rem',color:'var(--text-muted)'}}><i className="fas fa-location-dot" style={{fontSize:'0.7rem'}}></i>{device.location.lat.toFixed(2)}, {device.location.lng.toFixed(2)}</div>{da.length>0&&<span style={{display:'inline-flex',alignItems:'center',gap:'4px',fontSize:'0.72rem',color:'var(--danger)',fontWeight:600,background:'rgba(239,68,68,0.08)',padding:'2px 8px',borderRadius:'6px'}}><i className="fas fa-triangle-exclamation" style={{fontSize:'0.65rem'}}></i>{da.length} alert{da.length>1?'s':''}</span>}</div><div style={{marginTop:'8px',fontSize:'0.68rem',color:'var(--text-muted)'}}><i className="fas fa-clock" style={{fontSize:'0.6rem',marginRight:'4px'}}></i>Updated {formatTime(device.lastUpdated)}</div></div>);}
+
+        /* ===== PAGES ===== */
+        function DashboardPage(){var ctx=useContext(AppCtx);var devices=ctx.devices,alerts=ctx.alerts,kpis=ctx.kpis;var ra=alerts.filter(function(a){return a.status==='active';}).slice(0,5);return(<div><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'20px'}}><div><h2 style={{fontSize:'1.4rem',fontWeight:700}}>Dashboard Overview</h2><p style={{fontSize:'0.82rem',color:'var(--text-muted)',marginTop:'2px'}}>Real-time fleet monitoring and analytics</p></div><div style={{display:'flex',alignItems:'center',gap:'6px',fontSize:'0.78rem',color:'var(--text-muted)'}}><span className="live-dot"></span> Streaming live data</div></div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))',gap:'16px',marginBottom:'20px'}}><KPICard className="kpi-uptime animate-in animate-in-1" label="Device Uptime" value={kpis.device_uptime} suffix="%" icon="fa-arrow-up-right-dots" iconBg="rgba(60,179,113,0.12)" trend="0.3% vs last week" trendDir="up" /><KPICard className="kpi-temp animate-in animate-in-2" label="Avg Temperature" value={kpis.average_temperature} suffix="°F" icon="fa-temperature-half" iconBg="rgba(245,158,11,0.12)" trend="1.2° vs yesterday" trendDir="down" /><KPICard className="kpi-alerts animate-in animate-in-3" label="Active Alerts" value={kpis.alerts_count} icon="fa-bell" iconBg="rgba(239,68,68,0.12)" trend="2 new today" trendDir="up" /><KPICard className="kpi-devices animate-in animate-in-4" label="Connected Devices" value={kpis.connected_devices} suffix={'/ '+kpis.total_devices} icon="fa-microchip" iconBg="rgba(14,165,233,0.12)" trend="All operational" trendDir="up" /></div><div style={{display:'grid',gridTemplateColumns:'1.2fr 1fr',gap:'16px',marginBottom:'20px'}}><div className="card animate-in animate-in-2" style={{padding:'16px',overflow:'hidden'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600}}>Fleet GPS Map</h3><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>{devices.length} devices tracked</span></div><div style={{height:'320px'}}><MapView devices={devices} /></div></div><div className="card animate-in animate-in-3" style={{padding:'16px'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600}}>Temperature Trend</h3><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>Last 24 hours</span></div><div style={{height:'320px'}}><TempChart /></div></div></div><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'16px'}}><div className="card animate-in animate-in-3" style={{padding:'16px'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600}}>Weekly Uptime</h3><span style={{fontSize:'0.72rem',color:'var(--success)',fontWeight:500}}>Avg 98.9%</span></div><div style={{height:'240px'}}><UptimeChart /></div></div><div className="card animate-in animate-in-4" style={{padding:'16px'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600}}>Recent Alerts</h3><span style={{fontSize:'0.72rem',color:'var(--text-muted)'}}>{ra.length} active</span></div><div style={{overflowY:'auto',maxHeight:'240px'}}>{ra.length===0?<div style={{padding:'40px',textAlign:'center',color:'var(--text-muted)',fontSize:'0.85rem'}}><i className="fas fa-circle-check" style={{fontSize:'1.5rem',color:'var(--success)',display:'block',marginBottom:'8px'}}></i>All clear</div>:ra.map(function(a){var info=ALERT_TYPE_MAP[a.type]||{label:a.type,icon:'fa-circle',color:'var(--text-muted)'};return(<div key={a.id} style={{display:'flex',alignItems:'center',gap:'10px',padding:'9px 0',borderBottom:'1px solid #F3F4F6'}}><i className={'fas '+info.icon} style={{color:info.color,fontSize:'0.85rem',width:'18px',textAlign:'center'}}></i><div style={{flex:1,minWidth:0}}><div style={{fontSize:'0.82rem',fontWeight:500,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{info.label}</div><div style={{fontSize:'0.7rem',color:'var(--text-muted)'}}>{a.device}</div></div><span style={{fontSize:'0.7rem',color:'var(--text-muted)',whiteSpace:'nowrap'}}>{formatTime(a.timestamp)}</span></div>);})}</div></div></div></div>);}
+
+        function DevicesPage(){var ctx=useContext(AppCtx);var devices=ctx.devices,search=ctx.search;var _sf=useState('all'),statusFilter=_sf[0],setStatusFilter=_sf[1];var _tf=useState('all'),typeFilter=_tf[0],setTypeFilter=_tf[1];var filtered=devices.filter(function(d){if(statusFilter!=='all'&&d.status!==statusFilter)return false;if(typeFilter!=='all'&&d.type!==typeFilter)return false;if(search&&d.name.toLowerCase().indexOf(search.toLowerCase())===-1&&d.id.toLowerCase().indexOf(search.toLowerCase())===-1)return false;return true;});var sc={all:devices.length,active:devices.filter(function(d){return d.status==='active';}).length,warning:devices.filter(function(d){return d.status==='warning';}).length,inactive:devices.filter(function(d){return d.status==='inactive';}).length};var types=[];devices.forEach(function(d){if(types.indexOf(d.type)===-1)types.push(d.type);});return(<div><div style={{marginBottom:'20px'}}><h2 style={{fontSize:'1.4rem',fontWeight:700}}>Device Monitoring</h2><p style={{fontSize:'0.82rem',color:'var(--text-muted)',marginTop:'2px'}}>{devices.length} registered devices &middot; {devices.filter(function(d){return d.status!=='inactive';}).length} online</p></div><div className="filter-bar" style={{marginBottom:'18px'}}><div style={{display:'flex',gap:'6px'}}>{['all','active','warning','inactive'].map(function(s){return(<button key={s} className={'btn btn-sm '+(statusFilter===s?'btn-primary':'btn-outline')} onClick={function(){setStatusFilter(s);}} style={{textTransform:'capitalize'}}>{s} <span style={{opacity:0.6,marginLeft:2}}>({sc[s]})</span></button>);})}</div><div style={{width:1,height:24,background:'var(--border)',margin:'0 4px'}}></div><select className="filter-select" value={typeFilter} onChange={function(e){setTypeFilter(e.target.value);}} aria-label="Filter by type"><option value="all">All Types</option>{types.map(function(t){return<option key={t} value={t}>{t.charAt(0).toUpperCase()+t.slice(1)}</option>;})}</select></div>{filtered.length===0?<div className="card" style={{padding:'48px',textAlign:'center',color:'var(--text-muted)'}}><i className="fas fa-microchip" style={{fontSize:'2rem',marginBottom:'12px',opacity:0.3}}></i><p>No devices match the current filters</p></div>:<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(340px,1fr))',gap:'16px'}}>{filtered.map(function(d){return<DeviceCard key={d.id} device={d} />;})}</div>}</div>);}
+
+        function AlertsPage(){var ctx=useContext(AppCtx);var alerts=ctx.alerts,ack=ctx.acknowledgeAlert,res=ctx.resolveAlert,search=ctx.search;var _tf=useState('all'),typeFilter=_tf[0],setTypeFilter=_tf[1];var _sf=useState('all'),statusFilter=_sf[0],setStatusFilter=_sf[1];var filtered=alerts.filter(function(a){if(typeFilter!=='all'&&a.type!==typeFilter)return false;if(statusFilter!=='all'&&a.status!==statusFilter)return false;if(search&&a.device.toLowerCase().indexOf(search.toLowerCase())===-1&&a.type.toLowerCase().indexOf(search.toLowerCase())===-1)return false;return true;});var at=[];alerts.forEach(function(a){if(at.indexOf(a.type)===-1)at.push(a.type);});return(<div><div style={{marginBottom:'20px'}}><h2 style={{fontSize:'1.4rem',fontWeight:700}}>Alert Management</h2><p style={{fontSize:'0.82rem',color:'var(--text-muted)',marginTop:'2px'}}>{alerts.filter(function(a){return a.status==='active';}).length} active &middot; {alerts.filter(function(a){return a.status==='acknowledged';}).length} acknowledged &middot; {alerts.filter(function(a){return a.status==='resolved';}).length} resolved</p></div><div className="filter-bar" style={{marginBottom:'18px'}}><select className="filter-select" value={typeFilter} onChange={function(e){setTypeFilter(e.target.value);}} aria-label="Filter by alert type"><option value="all">All Alert Types</option>{at.map(function(t){return<option key={t} value={t}>{(ALERT_TYPE_MAP[t]||{label:t}).label}</option>;})}</select><select className="filter-select" value={statusFilter} onChange={function(e){setStatusFilter(e.target.value);}} aria-label="Filter by status"><option value="all">All Statuses</option><option value="active">Active</option><option value="acknowledged">Acknowledged</option><option value="resolved">Resolved</option></select></div><div className="card" style={{overflow:'hidden'}}>{filtered.length===0?<div style={{padding:'48px',textAlign:'center',color:'var(--text-muted)'}}><i className="fas fa-bell-slash" style={{fontSize:'2rem',marginBottom:'12px',opacity:0.3}}></i><p>No alerts match the current filters</p></div>:<div style={{overflowX:'auto'}}><table className="data-table"><thead><tr><th>Alert</th><th>Type</th><th>Device</th><th>Status</th><th>Time</th><th>Actions</th></tr></thead><tbody>{filtered.map(function(a){var info=ALERT_TYPE_MAP[a.type]||{label:a.type,icon:'fa-circle',color:'var(--text-muted)'};return(<tr key={a.id}><td><span style={{fontFamily:'monospace',fontSize:'0.78rem',color:'var(--text-muted)'}}>{a.id}</span></td><td><div style={{display:'flex',alignItems:'center',gap:'7px'}}><i className={'fas '+info.icon} style={{color:info.color,fontSize:'0.85rem'}}></i><span style={{fontSize:'0.82rem'}}>{info.label}</span></div></td><td style={{fontWeight:500}}>{a.device}</td><td><span className={'badge badge-'+a.status}><span style={{width:5,height:5,borderRadius:'50%',background:'currentColor'}}></span>{a.status}</span></td><td style={{fontSize:'0.82rem',color:'var(--text-muted)',whiteSpace:'nowrap'}}>{formatDate(a.timestamp)}</td><td><div style={{display:'flex',gap:'6px'}}>{a.status==='active'&&<button className="btn btn-sm btn-outline" onClick={function(){ack(a.id);}}>Acknowledge</button>}{a.status!=='resolved'&&<button className="btn btn-sm btn-success" onClick={function(){res(a.id);}}>Resolve</button>}{a.status==='resolved'&&<span style={{fontSize:'0.78rem',color:'var(--text-muted)',fontStyle:'italic'}}>Closed</span>}</div></td></tr>);})}</tbody></table></div>}</div></div>);}
+
+        function ReportsPage(){var ctx=useContext(AppCtx);var alerts=ctx.alerts,kpis=ctx.kpis,addToast=ctx.addToast;var _r=useState('7d'),range=_r[0],setRange=_r[1];function handleExport(){addToast('Report export initiated. Check your email shortly.','success');}var rr=Math.round(alerts.filter(function(a){return a.status==='resolved';}).length/Math.max(1,alerts.length)*100);var tp=range==='7d'?'124.8K':range==='30d'?'536.2K':'1.6M';return(<div><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'20px',flexWrap:'wrap',gap:'12px'}}><div><h2 style={{fontSize:'1.4rem',fontWeight:700}}>Historical Reports</h2><p style={{fontSize:'0.82rem',color:'var(--text-muted)',marginTop:'2px'}}>Analytics and performance data for fleet operations</p></div><div style={{display:'flex',gap:'8px',alignItems:'center'}}><div style={{display:'flex',background:'#F3F4F6',borderRadius:'8px',overflow:'hidden'}}>{['7d','30d','90d'].map(function(r){return(<button key={r} onClick={function(){setRange(r);}} style={{padding:'7px 16px',border:'none',fontSize:'0.82rem',fontFamily:'Roboto',cursor:'pointer',background:range===r?'var(--primary)':'transparent',color:range===r?'#fff':'var(--text-muted)',fontWeight:range===r?600:400,transition:'all 0.2s'}}>{r==='7d'?'7 Days':r==='30d'?'30 Days':'90 Days'}</button>);})}</div><button className="btn btn-primary" onClick={handleExport}><i className="fas fa-download" style={{fontSize:'0.8rem'}}></i> Export</button></div></div><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'14px',marginBottom:'20px'}}>{[{label:'Total Data Points',value:tp,icon:'fa-database',color:'var(--info)'},{label:'Avg Uptime',value:kpis.device_uptime.toFixed(1)+'%',icon:'fa-arrow-up-right-dots',color:'var(--success)'},{label:'Total Alerts',value:String(alerts.length),icon:'fa-bell',color:'var(--danger)'},{label:'Resolved Rate',value:rr+'%',icon:'fa-check-double',color:'var(--accent)'}].map(function(k,i){return(<div key={i} className="card animate-in" style={{padding:'16px',animationDelay:(i*0.06)+'s'}}><div style={{display:'flex',alignItems:'center',gap:'8px',marginBottom:'10px'}}><div style={{width:32,height:32,borderRadius:8,background:k.color+'18',display:'flex',alignItems:'center',justifyContent:'center'}}><i className={'fas '+k.icon} style={{color:k.color,fontSize:'0.8rem'}}></i></div><span style={{fontSize:'0.75rem',color:'var(--text-muted)'}}>{k.label}</span></div><div style={{fontFamily:'Space Grotesk',fontSize:'1.35rem',fontWeight:700}}>{k.value}</div></div>);})}</div><div style={{display:'grid',gridTemplateColumns:'1.5fr 1fr',gap:'16px',marginBottom:'16px'}}><div className="card animate-in" style={{padding:'16px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600,marginBottom:'12px'}}>Temperature Over Time</h3><div style={{height:'280px'}}><TempChart /></div></div><div className="card animate-in" style={{padding:'16px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600,marginBottom:'12px'}}>Alert Distribution</h3><div style={{height:'280px'}}><AlertDistChart /></div></div></div><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'16px'}}><div className="card animate-in" style={{padding:'16px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600,marginBottom:'12px'}}>Device Activity</h3><div style={{height:'260px'}}><DeviceActivityChart /></div></div><div className="card animate-in" style={{padding:'16px'}}><h3 style={{fontSize:'0.92rem',fontWeight:600,marginBottom:'12px'}}>Weekly Uptime</h3><div style={{height:'260px'}}><UptimeChart /></div></div></div></div>);}
+
+        /* ===== APP ===== */
+        function App(){
+            var _auth=useState(checkSession()),isAuth=_auth[0],setIsAuth=_auth[1];
+            var _user=useState(getUser()),user=_user[0],setUser=_user[1];
+            var _exiting=useState(false),exiting=_exiting[0],setExiting=_exiting[1];
+            var _p=useState('dashboard'),page=_p[0],setPage=_p[1];
+            var _s=useState(''),search=_s[0],setSearch=_s[1];
+            var _c=useState(false),collapsed=_c[0],setCollapsed=_c[1];
+            var _m=useState(false),mobileOpen=_m[0],setMobileOpen=_m[1];
+            var _t=useState([]),toasts=_t[0],setToasts=_t[1];
+
+            var addToast=useCallback(function(message,type){type=type||'info';var id=Date.now()+Math.random();setToasts(function(p){return p.concat({id:id,message:message,type:type,timestamp:new Date().toISOString(),exiting:false});});setTimeout(function(){setToasts(function(p){return p.map(function(t){return t.id===id?Object.assign({},t,{exiting:true}):t;});});setTimeout(function(){setToasts(function(p){return p.filter(function(t){return t.id!==id;});});},300);},4000);},[]);
+
+            var rtd=useRealTimeData(isAuth?addToast:null);
+            var devices=rtd.devices,alerts=rtd.alerts,kpis=rtd.kpis,acknowledgeAlert=rtd.acknowledgeAlert,resolveAlert=rtd.resolveAlert;
+
+            var ctxValue=useMemo(function(){return{devices:devices,alerts:alerts,kpis:kpis,search:search,addToast:addToast,acknowledgeAlert:acknowledgeAlert,resolveAlert:resolveAlert};},[devices,alerts,kpis,search,addToast,acknowledgeAlert,resolveAlert]);
+
+            function handleLogin(u){setUser(u);setExiting(true);setTimeout(function(){setIsAuth(true);setExiting(false);},500);}
+            function handleLogout(){setExiting(true);setTimeout(function(){clearSession();setIsAuth(false);setUser(null);setExiting(false);setPage('dashboard');},500);}
+
+            useEffect(function(){var mq=window.matchMedia('(max-width: 1024px)');function h(e){var b=document.querySelector('.mobile-menu-btn');if(b)b.style.display=e.matches?'block':'none';var p=document.querySelector('.profile-info');if(p)p.style.display=e.matches?'none':'block';}mq.addEventListener('change',h);h(mq);return function(){mq.removeEventListener('change',h);};},[isAuth]);
+
+            function renderPage(){if(page==='devices')return<DevicesPage />;if(page==='alerts')return<AlertsPage />;if(page==='reports')return<ReportsPage />;return<DashboardPage />;}
+
+            if(!isAuth){
+                return(<React.Fragment><LoginScreen onLogin={handleLogin} /><ToastContainer toasts={toasts} /></React.Fragment>);
+            }
+
+            return(
+                <AppCtx.Provider value={ctxValue}>
+                    <div className="app-layout" style={{opacity:exiting?0:1,transition:'opacity 0.4s ease'}}>
+                        <Sidebar page={page} setPage={setPage} collapsed={collapsed} setCollapsed={setCollapsed} alerts={alerts} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} user={user} />
+                        <div className="main-wrapper">
+                            <TopBar search={search} setSearch={setSearch} setMobileOpen={setMobileOpen} alerts={alerts} user={user} onLogout={handleLogout} />
+                            <main className="main-content" key={page}>{renderPage()}</main>
+                        </div>
+                    </div>
+                    <ToastContainer toasts={toasts} />
+                </AppCtx.Provider>
+            );
+        }
+
+        /* ===== BOOT ===== */
+        Chart.defaults.font.family='Roboto, sans-serif';
+        Chart.defaults.color='#6B7280';
+        Chart.defaults.plugins.legend.labels.usePointStyle=true;
+        window.onerror=function(msg,src,line){console.error('JS Error:',msg,'Line:',line);document.getElementById('root').innerHTML='<div style="padding:40px;font-family:Roboto,sans-serif;color:#fff;background:#001a33;height:100vh;display:flex;align-items:center;justify-content:center;"><div style="text-align:center;max-width:500px;"><i class="fas fa-exclamation-triangle" style="font-size:36px;color:#F59E0B;margin-bottom:16px;display:block;"></i><h2 style="font-size:1.3rem;margin-bottom:8px;">Failed to Load</h2><p style="opacity:0.7;font-size:0.9rem;">Error: '+msg+' (line '+line+')</p><p style="opacity:0.5;font-size:0.8rem;margin-top:12px;">Open browser console (F12) for details.</p></div></div>';};
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
